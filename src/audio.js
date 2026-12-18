@@ -97,6 +97,49 @@
       this._tone(620, 0, 0.035, 'square', 0.05);
     }
 
+    pickup() {
+      if (!this.ensure()) return;
+      this._tone(520, 0, 0.06, 'square', 0.065);
+      this._tone(780, 0.05, 0.09, 'square', 0.065);
+    }
+
+    discard() {
+      if (!this.ensure()) return;
+      this._tone(320, 0, 0.08, 'triangle', 0.06, 160);
+    }
+
+    reverse() {
+      if (!this.ensure()) return;
+      this._tone(440, 0, 0.09, 'square', 0.065, 660);
+      this._tone(660, 0.08, 0.1, 'square', 0.065, 440);
+      this._tone(990, 0.16, 0.08, 'triangle', 0.05);
+    }
+
+    bomb() {
+      if (!this.ensure()) return;
+      this._tone(120, 0, 0.3, 'sawtooth', 0.12, 40);
+      this._tone(70, 0.03, 0.34, 'square', 0.09, 32);
+      this._tone(300, 0, 0.06, 'square', 0.06, 90);
+    }
+
+    portalCreate() {
+      if (!this.ensure()) return;
+      this._tone(320, 0, 0.12, 'square', 0.06, 640);
+      this._tone(640, 0.1, 0.16, 'triangle', 0.07, 1280);
+    }
+
+    blind() {
+      if (!this.ensure()) return;
+      this._tone(520, 0, 0.16, 'sawtooth', 0.07, 180);
+      this._tone(180, 0.12, 0.22, 'square', 0.06, 90);
+    }
+
+    enemyKill() {
+      if (!this.ensure()) return;
+      this._tone(240, 0, 0.09, 'square', 0.075, 160);
+      this._tone(120, 0.07, 0.14, 'sawtooth', 0.07, 60);
+    }
+
     toggle() {
       if (!this.ensure()) return;
       this._tone(520, 0, 0.055, 'square', 0.06);

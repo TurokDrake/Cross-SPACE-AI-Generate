@@ -19,7 +19,7 @@
         <div class="chip brand-chip">
           <span class="brand-mark">CROSS SPACE</span>
           <span class="chip-divider"></span>
-          <span class="level-tag"><b id="hud-level-no">01</b><i>/</i><span id="hud-level-total">08</span></span>
+          <span class="level-tag"><b id="hud-level-no">01</b><i>/</i><span id="hud-level-total">15</span></span>
           <span id="hud-level-title" class="level-title">起点</span>
         </div>
       </div>
@@ -37,6 +37,35 @@
         </div>
       </div>
     </header>
+
+    <!-- 道具栏：正方形方框，点击使用，"丢弃"按钮对应 Shift -->
+    <div id="item-dock" class="item-dock is-hidden">
+      <button id="item-slot" class="item-slot is-empty" type="button" aria-label="道具栏：空">
+        <span class="item-slot-label">道具</span>
+        <span id="item-glyph" class="item-glyph" aria-hidden="true"></span>
+        <span id="item-name" class="item-name">空</span>
+      </button>
+      <div class="item-side">
+        <div class="item-keys">
+          <span><kbd>Space</kbd>使用</span>
+          <span><kbd>Shift</kbd>丢弃</span>
+        </div>
+        <button id="item-discard" class="item-discard is-hidden" type="button">丢弃</button>
+      </div>
+    </div>
+
+    <!-- 正中央反馈：废墟倒计时与道具使用提示 -->
+    <div id="center-stage" class="center-stage" aria-live="polite">
+      <div id="ruin-countdown" class="ruin-countdown is-hidden">
+        <span class="ruin-tag">废墟崩塌倒计时</span>
+        <div class="ruin-clock"><b id="ruin-time">2.5</b><i>s</i></div>
+        <span class="ruin-note">离开废墟，或失去全部生命</span>
+      </div>
+      <div id="item-flash" class="item-flash">
+        <b id="item-flash-title"></b>
+        <span id="item-flash-detail"></span>
+      </div>
+    </div>
 
     <div id="hint-bar" class="hint-bar is-hidden">
       <span class="hint-tag">提示</span>
@@ -64,16 +93,16 @@
         <div class="eyebrow"><span class="eyebrow-dot"></span>1-BIT SPATIAL PUZZLE · HTML EDITION</div>
         <h1 class="title"><span class="title-cross">CROSS</span><span class="title-space">SPACE</span></h1>
         <p class="tagline">在纸面之间，穿过空间。</p>
-        <p class="blurb">每张纸面只有 4×4 格。走路、穿过传送门、避开陷阱、找到大门——但别忘了，你走的每一步，都发生在同一个 3D 空间里。</p>
+        <p class="blurb">每张纸面只有 4×4 格。走路、穿过传送门、拾取并使用道具、避开废墟与敌人，找到大门——每一步，都发生在同一个 3D 空间里。</p>
         <div class="title-actions">
           <button id="btn-start" class="btn btn-primary"><span id="btn-start-label">开始游戏</span><kbd>ENTER</kbd></button>
           <button id="btn-howto" class="btn btn-outline">玩法说明</button>
         </div>
         <div class="level-select">
-          <div class="ls-head"><span>关卡选择</span><span id="progress-label">0 / 8</span></div>
+          <div class="ls-head"><span>关卡选择</span><span id="progress-label">0 / 15</span></div>
           <div id="level-chips" class="level-chips"></div>
         </div>
-        <div class="title-foot"><span>CROSS SPACE</span><span>8 LEVELS</span><span>键盘 / 鼠标 / 触屏</span></div>
+        <div class="title-foot"><span>CROSS SPACE</span><span id="title-level-count">15 LEVELS</span><span>键盘 / 鼠标 / 触屏</span></div>
       </div>
       <div class="title-window" aria-hidden="true">
         <div class="window-caption"><span class="live-dot"></span>同一空间 · 实时镜头</div>
@@ -85,11 +114,11 @@
     <section id="clear-screen" class="overlay modal-overlay is-hidden" aria-label="过关">
       <div class="card result-card">
         <div class="stamp">CLEAR</div>
-        <div id="clear-eyebrow" class="card-eyebrow">关卡 01 / 08 · 起点</div>
+        <div id="clear-eyebrow" class="card-eyebrow">关卡 01 / 15 · 起点</div>
         <h2 id="clear-title" class="card-title">纸面已跨越</h2>
         <p id="clear-sub" class="card-sub">下一步，空间会转起来。</p>
         <div class="result-grid">
-          <div class="result-cell"><span>本局回合</span><div class="num"><b id="clear-turns">06</b><i id="clear-turns-of">/ 08</i></div></div>
+          <div class="result-cell"><span>本局回合</span><div class="num"><b id="clear-turns">06</b><i id="clear-turns-of">/ 15</i></div></div>
           <div class="result-cell"><span>最佳纪录</span><div class="num"><b id="clear-best">06</b><i>回合</i></div></div>
           <div class="result-cell"><span>剩余生命</span><div id="clear-hearts" class="hearts hearts-small"></div></div>
         </div>
@@ -142,14 +171,16 @@
       <div class="card help-card">
         <div class="stamp stamp-plain">HOW TO</div>
         <div class="card-eyebrow">玩法说明</div>
-        <h2 class="card-title">四个词就够了</h2>
+        <h2 class="card-title">在纸面上活下去</h2>
         <div class="help-grid">
-          <div class="help-item"><span class="help-no">01</span><h3>移动</h3><p>方向键 / WASD / 屏幕方向键。每次有效移动算 1 回合，不能斜走；撞到平面边界不算回合。</p></div>
-          <div class="help-item"><span class="help-no">02</span><h3>生命</h3><p>每关 3 点生命。陷阱 −1 并消失；果实 +1（上限 3）并消失，满血吃下也会消耗掉。</p></div>
-          <div class="help-item"><span class="help-no">03</span><h3>传送门</h3><p>刻着同一字母的两扇门互相连通。踩上去立即到达配对门，只算 1 回合；落在门上不会立刻弹回。</p></div>
-          <div class="help-item"><span class="help-no">04</span><h3>胜负</h3><p>走进大门即过关，最后一步到门也算。生命归零或回合用尽，本关完整重置。</p></div>
+          <div class="help-item"><span class="help-no">01</span><h3>移动与回合</h3><p>方向键 / WASD / 屏幕方向键。每次有效移动算 1 回合，不能斜走；撞边界、使用和丢弃道具都不算回合。</p></div>
+          <div class="help-item"><span class="help-no">02</span><h3>生命与平面</h3><p>每关 3 点生命。陷阱 −1、果实 +1（上限 3），两者触发后都消失。走进大门过关，最后一步到门也算。</p></div>
+          <div class="help-item"><span class="help-no">03</span><h3>道具与四邻格</h3><p>走到道具格会自动拾取；道具栏只能放一个，满了就不拾取，道具留在原地。<kbd>Space</kbd> 使用，<kbd>Shift</kbd> 丢弃且不落回平面；使用和丢弃都不算回合，也不会触发影子。反转、炸弹与随机传送门只影响上下左右四格（不含脚下）。</p></div>
+          <div class="help-item"><span class="help-no">04</span><h3>反转 / 炸弹 / 随机</h3><p>反转：陷阱↔果实、普通↔废墟。炸弹：四邻格变废墟并销毁上面的道具。随机：传送到大门旁、新建传送门、失明 3 步，或扣除 1~2 点生命。</p></div>
+          <div class="help-item"><span class="help-no">05</span><h3>废墟</h3><p>站在废墟上会弹出 2.5 秒倒计时，时间到会失去全部生命；离开或变为普通才会清零。只有暂停与帮助会冻结它，转场和道具提示弹出时照常计时。</p></div>
+          <div class="help-item"><span class="help-no">06</span><h3>敌人与传送门</h3><p>碰到任何敌人都立即失败。石像不动，巡逻者按固定路线实时移动，影子只在你移动后追一步且不会避开陷阱。传送门成对连通，踩上去只算 1 回合，落点不会弹回。</p></div>
         </div>
-        <div class="help-keys"><span><kbd>R</kbd>重开</span><span><kbd>Esc</kbd>暂停</span><span><kbd>M</kbd>音效</span><span><kbd>T</kbd>反色</span><span><kbd>Enter</kbd>确认</span></div>
+        <div class="help-keys"><span><kbd>Space</kbd>使用</span><span><kbd>Shift</kbd>丢弃</span><span><kbd>R</kbd>重开</span><span><kbd>Esc</kbd>暂停</span><span><kbd>M</kbd>音效</span><span><kbd>T</kbd>反色</span><span><kbd>Enter</kbd>确认</span></div>
         <div class="card-actions"><button id="btn-help-close" class="btn btn-primary">明白了<kbd>ENTER</kbd></button></div>
       </div>
     </section>

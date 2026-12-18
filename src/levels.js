@@ -256,5 +256,213 @@
     ]
   });
 
-  return [L1, L2, L3, L4, L5, L6, L7, L8];
+  /* 09 — 反转 ---------------------------------------------------------- */
+  // 整张纸面几乎铺满陷阱：硬闯会耗尽 3 点生命。起点右上方 (2,1) 藏着
+  // 反转道具，(3,1) 是废墟。在 (1,1) 使用反转后，三面陷阱变成可回血的
+  // 果实，炸弹留下的普通格则变成会倒计时的废墟。
+  const L9 = level({
+    id: 'L9', title: '反转', en: 'REVERSE',
+    hint: '踩上道具会自动拾取，道具栏只能放一个，满了就留在地上。按 Space 使用反转：四邻格的陷阱↔果实、普通↔废墟（不含脚下）；按 Shift 丢弃。废墟上停留别超过 2.5 秒。',
+    limit: 7,
+    planes: [
+      plane('paper', [0, 0, 0], 'floor', [
+        '.TTG',
+        'TTTT',
+        'T.TT',
+        'S.TT'
+      ])
+    ],
+    portals: [],
+    env: [
+      { plane: 'paper', r: 0, c: 1, type: 'trap' }, { plane: 'paper', r: 0, c: 2, type: 'trap' },
+      { plane: 'paper', r: 1, c: 0, type: 'trap' }, { plane: 'paper', r: 1, c: 1, type: 'trap' },
+      { plane: 'paper', r: 1, c: 2, type: 'trap' }, { plane: 'paper', r: 1, c: 3, type: 'trap' },
+      { plane: 'paper', r: 2, c: 0, type: 'trap' }, { plane: 'paper', r: 2, c: 2, type: 'trap' },
+      { plane: 'paper', r: 2, c: 3, type: 'trap' }, { plane: 'paper', r: 3, c: 1, type: 'ruin' },
+      { plane: 'paper', r: 3, c: 2, type: 'trap' }, { plane: 'paper', r: 3, c: 3, type: 'trap' }
+    ],
+    items: [
+      { plane: 'paper', r: 2, c: 1, type: 'reverse' }
+    ]
+  });
+
+  /* 10 — 炸弹 ---------------------------------------------------------- */
+  // 安全格只有起点、炸弹格与爆心 (1,1)。到大门必须穿过至少 3 个陷阱；
+  // 只有在 (1,1) 使用炸弹，才能把通往大门的最后一格陷阱变成废墟。
+  const L10 = level({
+    id: 'L10', title: '炸弹', en: 'BOMB',
+    hint: '陷阱太多，硬闯会耗尽生命。按 Space 使用炸弹：四邻格化为废墟，格上的道具也会被销毁。废墟不扣血，但停留超过 2.5 秒会失去全部生命——炸开后别停下。',
+    limit: 7,
+    planes: [
+      plane('paper', [0, 0, 0], 'floor', [
+        'GTTT',
+        'T.TT',
+        'TTTT',
+        'T.TS'
+      ])
+    ],
+    portals: [],
+    env: [
+      { plane: 'paper', r: 0, c: 1, type: 'trap' }, { plane: 'paper', r: 0, c: 2, type: 'trap' }, { plane: 'paper', r: 0, c: 3, type: 'trap' },
+      { plane: 'paper', r: 1, c: 0, type: 'trap' }, { plane: 'paper', r: 1, c: 2, type: 'trap' }, { plane: 'paper', r: 1, c: 3, type: 'trap' },
+      { plane: 'paper', r: 2, c: 0, type: 'trap' }, { plane: 'paper', r: 2, c: 1, type: 'trap' }, { plane: 'paper', r: 2, c: 2, type: 'trap' }, { plane: 'paper', r: 2, c: 3, type: 'trap' },
+      { plane: 'paper', r: 3, c: 0, type: 'trap' }, { plane: 'paper', r: 3, c: 2, type: 'trap' }
+    ],
+    items: [
+      { plane: 'paper', r: 3, c: 1, type: 'bomb' }
+    ]
+  });
+
+  /* 11 — 石像 ---------------------------------------------------------- */
+  const L11 = level({
+    id: 'L11', title: '石像', en: 'STONE SENTINELS',
+    hint: '石像不会移动，但碰到它就会立刻失败，和剩余生命无关。它们也不会被炸弹或反转影响——只能绕开。',
+    limit: 6,
+    planes: [
+      plane('paper', [0, 0, 0], 'floor', [
+        '...G',
+        '....',
+        '....',
+        'S...'
+      ])
+    ],
+    portals: [],
+    enemies: [
+      { type: 'static', plane: 'paper', r: 0, c: 2 },
+      { type: 'static', plane: 'paper', r: 1, c: 1 },
+      { type: 'static', plane: 'paper', r: 2, c: 3 },
+      { type: 'static', plane: 'paper', r: 3, c: 2 }
+    ]
+  });
+
+  /* 12 — 钟摆 ---------------------------------------------------------- */
+  const L12 = level({
+    id: 'L12', title: '钟摆', en: 'PENDULUM',
+    hint: '巡逻者每 0.9 秒沿固定路线走一格，即使你站着不动也不会停，碰到它就立刻失败。看准它离开的空隙，穿过巡逻线。',
+    limit: 5,
+    planes: [
+      plane('paper', [0, 0, 0], 'floor', [
+        '..G.',
+        '....',
+        '....',
+        '.S..'
+      ])
+    ],
+    portals: [],
+    enemies: [
+      {
+        type: 'patrol', plane: 'paper', interval: 0.9, mode: 'pingpong',
+        path: [[1, 0], [1, 1], [1, 2], [1, 3]]
+      }
+    ]
+  });
+
+  /* 13 — 影子 ---------------------------------------------------------- */
+  // 影子在右上角，陷阱在 (2,2)。沿最下一行向右走两步，影子会按“先缩短
+  // 较长轴”的贪心规则被引到陷阱上；没有陷阱时它会一路追到玩家。
+  const L13 = level({
+    id: 'L13', title: '影子', en: 'SHADOW',
+    hint: '影子只在你成功移动后追一步，贪心地靠近你；它不会避开陷阱。把它引到陷阱上，它就会和陷阱一起消失。使用道具和丢弃不触发它。',
+    limit: 7,
+    planes: [
+      plane('paper', [0, 0, 0], 'floor', [
+        '...G',
+        '....',
+        '....',
+        'S...'
+      ])
+    ],
+    portals: [],
+    env: [
+      { plane: 'paper', r: 2, c: 2, type: 'trap' }
+    ],
+    enemies: [
+      { type: 'tracker', plane: 'paper', r: 0, c: 1 }
+    ]
+  });
+
+  /* 14 — 随机 ---------------------------------------------------------- */
+  const L14 = level({
+    id: 'L14', title: '随机', en: 'RANDOM EFFECT',
+    hint: '随机道具：13.3% 传送到大门旁、13.3% 在四邻格新建传送门、13.3% 失明 3 步、60.1% 失去 1~2 点生命。它可以不用——别把命全交给骰子。',
+    limit: 8,
+    planes: [
+      plane('main', [0, 0, 0], 'floor', [
+        '...G',
+        '....',
+        'P...',
+        'S...'
+      ]),
+      plane('side', [5.8, 1.7, 0], 'floor', [
+        '....',
+        '....',
+        '...P',
+        '....'
+      ])
+    ],
+    portals: [
+      { glyph: 'A', a: ['main', 2, 0], b: ['side', 2, 3] }
+    ],
+    env: [
+      { plane: 'main', r: 2, c: 1, type: 'trap' },
+      { plane: 'main', r: 2, c: 2, type: 'trap' },
+      { plane: 'main', r: 1, c: 1, type: 'trap' },
+      { plane: 'main', r: 1, c: 2, type: 'ruin' },
+      { plane: 'side', r: 2, c: 2, type: 'fruit' }
+    ],
+    items: [
+      { plane: 'main', r: 3, c: 1, type: 'random' }
+    ]
+  });
+
+  /* 15 — 终幕 ---------------------------------------------------------- */
+  // 地面纸面：用炸弹把 (0,1) 的陷阱变成废墟，才能活着走进传送门 A。
+  // 上层纸面：传送落点上方有反转道具；把 (2,1) 的陷阱翻成果实回血，
+  // 影子会被 (3,2) 的陷阱消灭；两尊石像封住上行通道，只能从 (1,1) 绕上
+  // 顶行；巡逻者在第 2 行来回，等它让出 (2,1) 再快速通过。
+  const L15 = level({
+    id: 'L15', title: '终幕', en: 'FINALE',
+    hint: '炸弹开路，传送门换面；到了另一面，用反转把身边的陷阱变成果实，把影子引上陷阱，避开石像，再看准巡逻者的空隙走向大门。',
+    limit: 13,
+    planes: [
+      plane('ground', [0, 0, 0], 'floor', [
+        'PTTT',
+        'T.TT',
+        'TTTT',
+        'T.TS'
+      ]),
+      plane('upper', [5.8, 1.7, 0], 'floor', [
+        '...G',
+        '....',
+        '....',
+        'P...'
+      ])
+    ],
+    portals: [
+      { glyph: 'A', a: ['ground', 0, 0], b: ['upper', 3, 0] }
+    ],
+    env: [
+      { plane: 'ground', r: 0, c: 1, type: 'trap' }, { plane: 'ground', r: 0, c: 2, type: 'trap' }, { plane: 'ground', r: 0, c: 3, type: 'trap' },
+      { plane: 'ground', r: 1, c: 0, type: 'trap' }, { plane: 'ground', r: 1, c: 2, type: 'trap' }, { plane: 'ground', r: 1, c: 3, type: 'trap' },
+      { plane: 'ground', r: 2, c: 0, type: 'trap' }, { plane: 'ground', r: 2, c: 1, type: 'trap' }, { plane: 'ground', r: 2, c: 2, type: 'trap' }, { plane: 'ground', r: 2, c: 3, type: 'trap' },
+      { plane: 'ground', r: 3, c: 0, type: 'trap' }, { plane: 'ground', r: 3, c: 2, type: 'trap' },
+      { plane: 'upper', r: 2, c: 1, type: 'trap' }, { plane: 'upper', r: 3, c: 2, type: 'trap' },
+      { plane: 'upper', r: 1, c: 3, type: 'ruin' }
+    ],
+    items: [
+      { plane: 'ground', r: 3, c: 1, type: 'bomb' },
+      { plane: 'upper', r: 2, c: 0, type: 'reverse' }
+    ],
+    enemies: [
+      { type: 'static', plane: 'upper', r: 1, c: 0 },
+      { type: 'static', plane: 'upper', r: 1, c: 2 },
+      { type: 'tracker', plane: 'upper', r: 3, c: 3 },
+      {
+        type: 'patrol', plane: 'upper', interval: 1.0, mode: 'pingpong',
+        path: [[2, 3], [2, 2], [2, 1]]
+      }
+    ]
+  });
+
+  return [L1, L2, L3, L4, L5, L6, L7, L8, L9, L10, L11, L12, L13, L14, L15];
 });

@@ -74,6 +74,72 @@
     return { rows, cols, grid, halo };
   }
 
+  const ENEMY_SPRITE_ROWS = {
+    static: [
+      '..1.....1..',
+      '..11...11..',
+      '..1111111..',
+      '.111111111.',
+      '.122212221.',
+      '.111111111.',
+      '..1111111..',
+      '..1211121..',
+      '..1111111..',
+      '.111111111.',
+      '.111.1.111.',
+      '..11...11..',
+      '.111...111.'
+    ],
+    patrol: [
+      '...11.11...',
+      '..1111111..',
+      '.112111211.',
+      '.111111111.',
+      '11111111111',
+      '.121112121.',
+      '.111222111.',
+      '.121112121.',
+      '11111111111',
+      '.111111111.',
+      '..1111111..'
+    ],
+    tracker: [
+      '..1.111.1..',
+      '.111111111.',
+      '11111111111',
+      '11221122111',
+      '11111111111',
+      '11112121111',
+      '.111111111.',
+      '..1111111..',
+      '...11.11...',
+      '...1...1...'
+    ]
+  };
+
+  function buildEnemySprites() {
+    const out = {};
+    Object.keys(ENEMY_SPRITE_ROWS).forEach(kind => {
+      const rows = ENEMY_SPRITE_ROWS[kind];
+      const grid = rows.map(row => row.split(''));
+      const halo = [];
+      for (let r = 0; r < rows.length; r++) {
+        for (let c = 0; c < rows[0].length; c++) {
+          if (grid[r][c] === '.') {
+            let near = false;
+            for (let dr = -1; dr <= 1 && !near; dr++) for (let dc = -1; dc <= 1; dc++) {
+              const rr = r + dr, cc = c + dc;
+              if (rr >= 0 && rr < rows.length && cc >= 0 && cc < rows[0].length && grid[rr][cc] !== '.') { near = true; break; }
+            }
+            if (near) halo.push([c, r]);
+          }
+        }
+      }
+      out[kind] = { rows: rows.length, cols: rows[0].length, grid, halo };
+    });
+    return out;
+  }
+
   function cellIndex(plane, r, c) { return plane.idx * 16 + r * 4 + c; }
   function cellCenter(plane, r, c, lift) {
     const k = (lift || 0);
@@ -96,6 +162,7 @@
       this.theme = 'light';
       this.pattern = this._makePattern();
       this.sprite = buildSprite();
+      this.enemySprites = buildEnemySprites();
       this.level = null;
       this.coverLevel = null;
       this.coverHero = 'ground';
@@ -325,23 +392,25 @@
     /* Event hooks                                                  */
     /* ------------------------------------------------------------ */
 
+    _bump(prev, L, dir) {
+      const plane = L.planeById.get(prev.planeId);
+      const a = this._project(cellCenter(plane, prev.r, prev.c));
+      const d = { up: [-plane.v[0], -plane.v[1], -plane.v[2]], down: plane.v, left: [-plane.u[0], -plane.u[1], -plane.u[2]], right: plane.u }[dir];
+      const b = this._project(M.add(cellCenter(plane, prev.r, prev.c), M.scale(d, 0.4)));
+      const vx = a && b ? b.x - a.x : 0, vy = a && b ? b.y - a.y : 0;
+      const len = Math.hypot(vx, vy) || 1;
+      this.anim.bump = { t: 0, dur: 0.14, dx: (vx / len) * 4.5, dy: (vy / len) * 4.5 };
+    }
+
     onResult(prev, res, L) {
       if (!res.moved) {
-        if (res.events.some(e => e.type === 'bump')) {
-          const dir = res.events.find(e => e.type === 'bump').dir;
-          const plane = L.planeById.get(prev.planeId);
-          const a = this._project(cellCenter(plane, prev.r, prev.c));
-          const d = { up: [-plane.v[0], -plane.v[1], -plane.v[2]], down: plane.v, left: [-plane.u[0], -plane.u[1], -plane.u[2]], right: plane.u }[dir];
-          const b = this._project(M.add(cellCenter(plane, prev.r, prev.c), M.scale(d, 0.4)));
-          const vx = a && b ? b.x - a.x : 0, vy = a && b ? b.y - a.y : 0;
-          const len = Math.hypot(vx, vy) || 1;
-          this.anim.bump = { t: 0, dur: 0.14, dx: (vx / len) * 4.5, dy: (vy / len) * 4.5 };
-        }
+        const bump = res.events.find(e => e.type === 'bump');
+        if (bump) this._bump(prev, L, bump.dir);
         return;
       }
       const s = res.state;
       this.level = L;
-      let planeChanged = prev.planeId !== s.planeId;
+      const planeChanged = prev.planeId !== s.planeId;
       const pPrev = L.planeById.get(prev.planeId);
       const pNow = L.planeById.get(s.planeId);
       const fromW = cellCenter(pPrev, prev.r, prev.c);
@@ -359,13 +428,69 @@
       } else {
         this.anim.step = { from: fromW, to: toW, plane: pNow, t: 0, dur: STEP_DUR };
       }
+      this._handleEvents(res, L, s);
+    }
 
+    onItemResult(prev, res, L) {
+      if (!res.used) return;
+      const s = res.state;
+      this.level = L;
+      const tp = res.events.find(e => e.type === 'teleport');
+      if (tp) {
+        const pPrev = L.planeById.get(prev.planeId);
+        const pNow = L.planeById.get(s.planeId);
+        const fromW = cellCenter(pPrev, prev.r, prev.c);
+        const toW = cellCenter(pNow, s.r, s.c);
+        this.anim.step = null;
+        this.anim.portal = {
+          fromW, toW, fromPlane: pPrev, toPlane: pNow,
+          t: 0, dur: 0.52, appearAt: 0.2, glyph: ''
+        };
+        this._startCameraTransition(L, s);
+        this._pulse(prev.planeId, prev.r, prev.c, 'teleport', 0.5);
+      }
+      this._handleEvents(res, L, s);
+    }
+
+    onTimeResult(prev, res, L) {
+      if (!res.events || !res.events.length) return;
+      this.level = L;
+      this._handleEvents(res, L, res.state);
+    }
+
+    _handleEvents(res, L, s) {
       res.events.forEach(ev => {
         if (ev.type === 'trap') {
           this._flash(0.24); this._shake(4.5, 0.24);
-          this._pulse(s.planeId, s.r, s.c, 'trap', 0.5);
+          this._pulse(ev.planeId, ev.r, ev.c, 'trap', 0.5);
         } else if (ev.type === 'fruit') {
-          this._pulse(s.planeId, s.r, s.c, 'fruit', 0.55);
+          this._pulse(ev.planeId, ev.r, ev.c, 'fruit', 0.55);
+        } else if (ev.type === 'pickup') {
+          this._pulse(ev.planeId, ev.r, ev.c, 'pickup', 0.42);
+        } else if (ev.type === 'ruinEnter') {
+          this._pulse(ev.planeId, ev.r, ev.c, 'ruinEnter', 0.36);
+        } else if (ev.type === 'reverse') {
+          for (const cell of (ev.cells || [])) this._pulse(cell.planeId, cell.r, cell.c, 'reverse', 0.52);
+        } else if (ev.type === 'bomb') {
+          this._flash(0.18); this._shake(5, 0.3);
+          for (const cell of (ev.cells || [])) this._pulse(cell.planeId, cell.r, cell.c, 'bomb', 0.58);
+        } else if (ev.type === 'portalCreated') {
+          this._flash(0.14);
+          const pr = ev.portal;
+          this._pulse(pr.a.planeId, pr.a.r, pr.a.c, 'portalCreate', 0.65);
+          this._pulse(pr.b.planeId, pr.b.r, pr.b.c, 'portalCreate', 0.65);
+        } else if (ev.type === 'enemyKilled') {
+          this._pulse(ev.planeId, ev.r, ev.c, 'enemyKill', 0.62);
+          this._shake(3.5, 0.2);
+        } else if (ev.type === 'enemyContact') {
+          this._flash(0.3); this._shake(6, 0.3);
+          this._pulse(ev.planeId, ev.r, ev.c, 'enemyKill', 0.55);
+        } else if (ev.type === 'hpLoss' || ev.type === 'ruinTimeout') {
+          this._flash(0.24); this._shake(4.5, 0.24);
+          const plane = L.planeById.get(s.planeId);
+          this._pulse(s.planeId, s.r, s.c, 'trap', 0.5);
+        } else if (ev.type === 'blind') {
+          this._flash(0.16);
         } else if (ev.type === 'win') {
           this.anim.winT = 0.7;
           this._pulse(s.planeId, s.r, s.c, 'win', 0.7);
@@ -398,8 +523,40 @@
       this._drawStars(this.stars, time);
       this._drawScene(L, state, plane.id, { state, mode: 'game', time });
 
+      // Blindness keeps a small pixel porthole centred on the explorer.
+      let aperture = this._project(M.add(cellCenter(plane, state.r, state.c), M.scale(plane.normal, 0.07)));
+      if (a.portal && a.portal.t < a.portal.appearAt) {
+        const pp = a.portal;
+        const dest = this._project(M.add(pp.toW, M.scale(pp.toPlane.normal, 0.07)));
+        if (dest) aperture = dest;
+      }
+      const blind = state.blindMoves > 0;
       const invert = a.flashT > 0 && Math.floor(a.flashT / 0.06) % 2 === 0;
       this._threshold(invert);
+      if (blind) this._censor(aperture ? aperture.x : 320, aperture ? aperture.y : GROUND_Y, 48);
+    }
+
+    _censor(cx, cy, radius) {
+      const img = this.ctx.getImageData(0, 0, W, H);
+      const out = new Uint32Array(img.data.buffer);
+      const src = new Uint32Array(out);
+      const pal = PALETTE[this.theme];
+      const paper = pal.paper;
+      const paperU = (255 << 24) | (paper[2] << 16) | (paper[1] << 8) | paper[0];
+      const B = 4, R2 = radius * radius;
+      for (let by = 0; by < H; by += B) {
+        for (let bx = 0; bx < W; bx += B) {
+          const dx = bx + B / 2 - cx, dy = by + B / 2 - cy;
+          const inside = dx * dx + dy * dy <= R2;
+          for (let y = by; y < Math.min(H, by + B); y++) {
+            const row = y * W;
+            for (let x = bx; x < Math.min(W, bx + B); x++) {
+              out[row + x] = inside ? src[row + x] : paperU;
+            }
+          }
+        }
+      }
+      this.ctx.putImageData(img, 0, 0);
     }
 
     drawCover(time, dt) {
@@ -445,7 +602,17 @@
     _drawScene(L, state, activeId, opts) {
       const ctx = this.wctx;
       const isCover = opts.mode === 'cover';
-      opts = Object.assign({}, opts, { activeId });
+      const portals = isCover || !state ? L.portals : state.portals;
+      const portalMap = new Map();
+      portals.forEach(pr => {
+        portalMap.set(pr.ka, pr);
+        portalMap.set(pr.kb, pr);
+      });
+      opts = Object.assign({}, opts, {
+        activeId, portalMap, portals,
+        envLayer: isCover || !state ? L.initialEnv : state.env,
+        itemLayer: isCover || !state ? L.initialItems : state.items
+      });
       const drawables = [];
 
       L.planes.forEach(plane => {
@@ -470,11 +637,39 @@
       const playerD = this._playerDrawable(L, state, activeId, opts);
       if (playerD) drawables.push(playerD);
 
+      // Enemies (not on the title cover).
+      if (!isCover && state) {
+        for (const e of state.enemies) {
+          if (!e.alive) continue;
+          const plane = L.planeById.get(e.planeId);
+          if (!plane) continue;
+          let k = 1;
+          if (e.type !== 'static' && e.hopDur > 0) k = clamp(e.hopT / e.hopDur, 0, 1);
+          const groundNow = cellCenter(plane, e.r, e.c);
+          let ground, lift;
+          if (k < 1) {
+            const groundPrev = cellCenter(plane, e.prevR, e.prevC);
+            ground = M.lerp(groundPrev, groundNow, easeInOutCubic(k));
+            lift = 0.05 + 0.15 * Math.sin(Math.PI * k);
+          } else {
+            ground = groundNow;
+            lift = 0.05;
+          }
+          const world = M.add(ground, M.scale(plane.normal, lift));
+          drawables.push({
+            kind: 'enemy', enemy: e, plane, ground,
+            depth: this._depth(world) - (e.planeId === activeId ? 0.11 : 0.06),
+            world
+          });
+        }
+      }
+
       // Painter's algorithm: far cells first. Planes meet on grid lines only, so cells never interpenetrate.
       drawables.sort((a, b) => b.depth - a.depth);
       for (const d of drawables) {
         if (d.kind === 'cell') this._drawCell(ctx, d, state, opts);
-        else this._drawPlayer(ctx, d, opts);
+        else if (d.kind === 'player') this._drawPlayer(ctx, d, opts);
+        else if (d.kind === 'enemy') this._drawEnemy(ctx, d, opts);
       }
 
       this._drawTethers(ctx, L, activeId, opts);
@@ -562,28 +757,26 @@
     }
 
     _drawCellContents(ctx, d, state, opts, active) {
-      const L = opts.mode === 'game' ? this.level : this.coverLevel;
       const plane = d.plane, r = d.r, c = d.c;
       const ch = plane.cells[r][c];
       const local = this._localizer(d);
+      const key = cellIndex(plane, r, c);
 
-      // Portals live in a lookup table, not in the cell character.
-      const portal = plane.portalCells.get(r * 4 + c);
+      // Portals live in runtime state, not in the cell character.
+      const portal = opts.portalMap && opts.portalMap.get(key);
       if (portal) {
         this._drawPortal(ctx, d, portal, local, opts);
       } else if (ch === 'G') {
         this._drawGate(ctx, d, local, active, opts, state);
       }
 
-      if (ch === 'T' || ch === 'F') {
-        const key = cellIndex(plane, r, c);
-        const item = L && L.itemByCell.get(key);
-        const removed = state ? (state.removedMask & (1 << item.index)) !== 0 : false;
-        if (item && !removed) {
-          if (item.type === 'trap') this._drawTrap(ctx, d, local);
-          else this._drawFruit(ctx, d, local);
-        }
-      }
+      const env = opts.envLayer ? opts.envLayer[key] : 0;
+      if (env === Engine.ENV.TRAP) this._drawTrap(ctx, d, local);
+      else if (env === Engine.ENV.FRUIT) this._drawFruit(ctx, d, local);
+      else if (env === Engine.ENV.RUIN) this._drawRuin(ctx, d, local, opts.time || 0);
+
+      const item = opts.itemLayer ? opts.itemLayer[key] : null;
+      if (item) this._drawItem(ctx, d, local, item);
     }
 
     // Local 2D (x right, y down, in cells) -> projected screen point, lifted a hair toward the camera side.
@@ -663,6 +856,64 @@
       // three ink seeds
       ctx.fillStyle = '#000';
       [[-0.09, 0.02], [0.07, 0.0], [-0.01, 0.15]].forEach(([x, y]) => this._dot(ctx, local(x, y), Math.max(2, Math.round((d.centerP.s || 70) * 0.04))));
+    }
+
+    _drawRuin(ctx, d, local, time) {
+      // A broken slab: jagged ink outer shape with a torn paper core.
+      this._poly(ctx, local, [
+        [-0.39, 0.10], [-0.30, -0.25], [-0.13, -0.36], [0.02, -0.27],
+        [0.13, -0.34], [0.32, -0.21], [0.40, 0.06], [0.28, 0.31],
+        [0.07, 0.23], [-0.05, 0.36], [-0.31, 0.30]
+      ], '#000');
+      this._poly(ctx, local, [
+        [-0.27, 0.08], [-0.20, -0.17], [-0.08, -0.25], [0.03, -0.15],
+        [0.15, -0.22], [0.25, -0.12], [0.27, 0.05], [0.16, 0.18],
+        [0.02, 0.11], [-0.08, 0.23], [-0.22, 0.19]
+      ], '#fff');
+      // Fissures across the core.
+      this._line(ctx, local, [-0.19, 0.04], [-0.06, -0.02], 2.2);
+      this._line(ctx, local, [-0.06, -0.02], [0.02, 0.11], 2.2);
+      this._line(ctx, local, [-0.02, -0.14], [0.03, -0.03], 2.0);
+      this._line(ctx, local, [0.03, -0.03], [0.18, -0.07], 2.0);
+      // A few drifting grit pixels make the cell feel unstable.
+      const blink = Math.sin(time * 5.2) > 0.2;
+      if (blink) {
+        ctx.fillStyle = '#000';
+        this._dot(ctx, local(0.30, -0.30), 3);
+        this._dot(ctx, local(-0.33, 0.34), 2);
+      }
+    }
+
+    _drawItem(ctx, d, local, type) {
+      // White paper medallion keeps item glyphs readable over traps, ruins and dither.
+      this._ring(ctx, local, 0, 0, 0.305, 0.305, 2.6, '#fff', 18);
+      if (type === 'reverse') {
+        // Two opposing arrows: the classic reverse card.
+        this._line(ctx, local, [-0.17, -0.09], [0.15, -0.09], 2.6);
+        this._poly(ctx, local, [[0.20, -0.09], [0.09, -0.18], [0.09, 0.0]], '#000');
+        this._line(ctx, local, [0.17, 0.10], [-0.15, 0.10], 2.6);
+        this._poly(ctx, local, [[-0.20, 0.10], [-0.09, 0.01], [-0.09, 0.19]], '#000');
+      } else if (type === 'bomb') {
+        this._ring(ctx, local, -0.02, 0.06, 0.16, 0.16, 0, '#000', 14);
+        // highlight + fuse + lit spark
+        ctx.fillStyle = '#fff';
+        this._dot(ctx, local(-0.09, 0.01), 4);
+        this._line(ctx, local, [0.07, -0.09], [0.15, -0.18], 2.5);
+        this._line(ctx, local, [0.15, -0.18], [0.22, -0.16], 2.2);
+        this._line(ctx, local, [0.21, -0.26], [0.22, -0.20], 2.0);
+        this._line(ctx, local, [0.26, -0.20], [0.20, -0.21], 2.0);
+        this._line(ctx, local, [0.25, -0.26], [0.21, -0.21], 2.0);
+      } else if (type === 'random') {
+        const cp = d.centerP;
+        const fs = clamp((cp.s || 70) * 0.30, 10, 40);
+        ctx.save();
+        ctx.fillStyle = '#000';
+        ctx.font = '900 ' + fs.toFixed(1) + 'px "Arial Black", Arial, sans-serif';
+        ctx.textAlign = 'center';
+        ctx.textBaseline = 'middle';
+        ctx.fillText('?', cp.x, cp.y + fs * 0.05);
+        ctx.restore();
+      }
     }
 
     _drawGate(ctx, d, local, active, opts, state) {
@@ -785,11 +1036,46 @@
       }
     }
 
+    _drawEnemy(ctx, d, opts) {
+      const p = this._project(d.world);
+      if (!p) return;
+      const e = d.enemy, plane = d.plane;
+      // Dotted contact ring on the sheet, matching the explorer's shadow.
+      ctx.fillStyle = '#000';
+      for (let i = 0; i < 10; i += 2) {
+        const a = (i / 10) * Math.PI * 2;
+        const x = 0.29 * Math.cos(a), y = 0.16 * Math.sin(a);
+        const q = this._project([
+          d.ground[0] + plane.u[0] * x + plane.v[0] * y + plane.normal[0] * 0.02,
+          d.ground[1] + plane.u[1] * x + plane.v[1] * y + plane.normal[1] * 0.02,
+          d.ground[2] + plane.u[2] * x + plane.v[2] * y + plane.normal[2] * 0.02
+        ]);
+        if (q) this._dot(ctx, q, 2);
+      }
+
+      const sprite = this.enemySprites[e.type] || this.enemySprites.static;
+      const px = 2;
+      const ax = Math.round(p.x), ay = Math.round(p.y);
+      const ox = Math.round(ax - (sprite.cols * px) / 2);
+      const oy = Math.round(ay - sprite.rows * px + px * 0.9);
+      ctx.fillStyle = '#fff';
+      for (const [c, r] of sprite.halo) ctx.fillRect(ox + c * px, oy + r * px, px, px);
+      for (let r = 0; r < sprite.rows; r++) {
+        for (let c = 0; c < sprite.cols; c++) {
+          const ch = sprite.grid[r][c];
+          if (ch === '.') continue;
+          ctx.fillStyle = ch === '1' ? '#000' : '#fff';
+          ctx.fillRect(ox + c * px, oy + r * px, px, px);
+        }
+      }
+    }
+
     _drawTethers(ctx, L, activeId, opts) {
-      if (!L || !L.portals.length) return;
+      const portals = opts.portals || (opts.mode === 'cover' ? L.portals : []);
+      if (!L || !portals.length) return;
       const isCover = opts.mode === 'cover';
       ctx.fillStyle = '#000';
-      for (const pr of L.portals) {
+      for (const pr of portals) {
         const touches = pr.a.planeId === activeId || pr.b.planeId === activeId;
         if (!isCover && !touches) continue;
         const pa = L.planeById.get(pr.a.planeId), pb = L.planeById.get(pr.b.planeId);
@@ -846,6 +1132,53 @@
             const bx = Math.cos(ang) * (0.24 + k * 0.14), by = Math.sin(ang) * (0.24 + k * 0.14);
             this._line(ctx, local, [bx - 0.05, by], [bx + 0.05, by], 2.2 * inv + 0.7);
             this._line(ctx, local, [bx, by - 0.05], [bx, by + 0.05], 2.2 * inv + 0.7);
+          }
+        } else if (pu.kind === 'pickup') {
+          ring(0.12 + k * 0.28, 0.12 + k * 0.28, 1.8 * inv + 0.4);
+          for (let i = 0; i < 4; i++) {
+            const ang = i * Math.PI / 2 + Math.PI / 4 + k * 0.7;
+            const rr = 0.18 + k * 0.26;
+            this._dot(ctx, local(Math.cos(ang) * rr, Math.sin(ang) * rr), 3);
+          }
+        } else if (pu.kind === 'ruinEnter') {
+          ring(0.18 + k * 0.22, 0.18 + k * 0.22, 1.8 * inv + 0.5);
+          for (let i = 0; i < 6; i++) {
+            const ang = i * Math.PI / 3 + 0.4;
+            const r1 = 0.22 + k * 0.2, r2 = r1 + 0.1 * inv + 0.03;
+            this._line(ctx, local, [Math.cos(ang) * r1, Math.sin(ang) * r1], [Math.cos(ang) * r2, Math.sin(ang) * r2], 2 * inv + 0.6);
+          }
+        } else if (pu.kind === 'reverse') {
+          ring(0.18 + k * 0.34, 0.18 + k * 0.34, 2.4 * inv + 0.6);
+          for (let i = 0; i < 4; i++) {
+            const ang = i * Math.PI / 2 - k * 2.4;
+            const rr = 0.24 + k * 0.14;
+            this._line(ctx, local, [Math.cos(ang) * rr, Math.sin(ang) * rr], [Math.cos(ang + 0.42) * rr, Math.sin(ang + 0.42) * rr], 2.6 * inv + 0.6);
+          }
+        } else if (pu.kind === 'bomb') {
+          ring(0.16 + k * 0.55, 0.16 + k * 0.55, 3 * inv + 0.7);
+          ring(0.28 + k * 0.62, 0.28 + k * 0.62, 1.8 * inv + 0.4);
+          for (let i = 0; i < 8; i++) {
+            const ang = i * Math.PI / 4 + 0.2;
+            const r1 = 0.2 + k * 0.32, r2 = r1 + 0.16 * inv + 0.04;
+            this._line(ctx, local, [Math.cos(ang) * r1, Math.sin(ang) * r1], [Math.cos(ang) * r2, Math.sin(ang) * r2], 2.4 * inv + 0.7);
+          }
+        } else if (pu.kind === 'portalCreate') {
+          ring(0.18 + k * 0.42, 0.18 + k * 0.42, 2.8 * inv + 0.7);
+          ring(0.34 + k * 0.45, 0.34 + k * 0.45, 1.6 * inv + 0.4);
+          for (let i = 0; i < 4; i++) {
+            const ang = i * Math.PI / 2 + k * 1.2;
+            this._dot(ctx, local(Math.cos(ang) * (0.3 + k * 0.36), Math.sin(ang) * (0.3 + k * 0.36)), 3);
+          }
+        } else if (pu.kind === 'enemyKill') {
+          const rr = 0.16 + k * 0.34;
+          this._line(ctx, local, [-rr, -rr], [rr, rr], 3 * inv + 0.8);
+          this._line(ctx, local, [rr, -rr], [-rr, rr], 3 * inv + 0.8);
+          ring(rr, rr, 1.6 * inv + 0.4);
+        } else if (pu.kind === 'teleport') {
+          ring(0.12 + k * 0.38, 0.12 + k * 0.38, 2.4 * inv + 0.6);
+          for (let i = 0; i < 4; i++) {
+            const ang = i * Math.PI / 2 + Math.PI / 4;
+            this._dot(ctx, local(Math.cos(ang) * (0.2 + k * 0.3), Math.sin(ang) * (0.2 + k * 0.3)), 3);
           }
         } else if (pu.kind === 'win') {
           ring(0.26 + k * 0.62, 0.26 + k * 0.62, 3.2 * inv + 0.6);

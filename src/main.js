@@ -24,8 +24,21 @@
     '纸面折成直角，镜头也跟着抬起了头。',
     '三块纸面在十字路口相认。看清字母，再踏进去。',
     '四块纸面折成一条路。走到这里，你已经会读空间了。',
-    '起点与终点之间，只隔着几个正确的转弯。你穿越了 CROSS SPACE。'
+    '起点与终点之间，只隔着几个正确的转弯。你穿越了 CROSS SPACE。',
+    '反转只改四邻格：果实与陷阱互换，废墟与普通互换。别站在废墟上发呆。',
+    '炸弹会把四邻格变成废墟，也会炸掉格上的道具——包括你还来不及捡的那个。',
+    '石像不会动，但它守着的地方一步也不能踏错。',
+    '钟摆不会等你思考。看清它的节奏，再穿过那条巡逻线。',
+    '影子只跟着你的脚步走。把它引向陷阱，它会替你消失。',
+    '随机效果有好有坏。真正的解谜者，不把命交给骰子。',
+    '纸面、道具、废墟与影子都被你甩在身后。这才是完整的一次穿越。'
   ];
+
+  const ITEM_INFO = {
+    reverse: { name: '反转', glyph: '⇄' },
+    bomb: { name: '炸弹', glyph: '✹' },
+    random: { name: '随机', glyph: '?' }
+  };
 
   const KEY_DIRS = {
     arrowup: 'up', w: 'up',
@@ -66,6 +79,9 @@
   let helpReturn = 'title';     // 'title' | 'pause'
   let toastUntil = 0;
   let startTarget = 0;
+  let itemFlashUntil = 0;
+  let slotShown = { key: '__init__' };
+  let ruinShown = false;
 
   /* ---------------------------------------------------------------- */
   /* Progress + settings                                              */
@@ -206,8 +222,8 @@
   /* Chrome cache + overlays                                          */
   /* ---------------------------------------------------------------- */
 
-  const CHROME_IDS = { hud: 'hud', hint: 'hint-bar', corners: 'corner-hints', pad: 'pad' };
-  const chrome = { hud: false, hint: false, corners: false, pad: false };
+  const CHROME_IDS = { hud: 'hud', dock: 'item-dock', hint: 'hint-bar', corners: 'corner-hints', pad: 'pad' };
+  const chrome = { hud: false, dock: false, hint: false, corners: false, pad: false };
 
   function setChrome(next) {
     for (const key of Object.keys(CHROME_IDS)) {
@@ -218,7 +234,7 @@
     }
   }
 
-  const CHROME_OFF = { hud: false, hint: false, corners: false, pad: false };
+  const CHROME_OFF = { hud: false, dock: false, hint: false, corners: false, pad: false };
 
   const OVERLAY_IDS = ['title-screen', 'clear-screen', 'fail-screen', 'pause-screen', 'help-screen'];
 
@@ -240,7 +256,88 @@
 
   function syncHint() {
     const showHint = time < hintUntil && !!state && state.status === 'playing' && !pendingResult;
-    setChrome({ hud: true, hint: showHint, corners: true, pad: true });
+    setChrome({ hud: true, dock: true, hint: showHint, corners: true, pad: true });
+  }
+
+  /* ---------------------------------------------------------------- */
+  /* Item slot, central flash, ruin countdown                         */
+  /* ---------------------------------------------------------------- */
+
+  function updateItemHud(force) {
+    if (!state) return;
+    const item = state.item;
+    const key = (item || '') + '|' + (mode === 'playing' ? '1' : '0');
+    if (!force && slotShown.key === key) return;
+    slotShown.key = key;
+    const slot = $('item-slot'), glyph = $('item-glyph'), name = $('item-name'), discard = $('item-discard');
+    if (!slot) return;
+    if (item && ITEM_INFO[item]) {
+      slot.classList.remove('is-empty');
+      slot.classList.add('has-item');
+      slot.dataset.item = item;
+      slot.setAttribute('aria-label', '道具栏：' + ITEM_INFO[item].name + '。按空格使用，或按 Shift 丢弃。点按使用。');
+      glyph.textContent = ITEM_INFO[item].glyph;
+      name.textContent = ITEM_INFO[item].name;
+      discard.classList.remove('is-hidden');
+    } else {
+      slot.classList.remove('has-item');
+      slot.classList.add('is-empty');
+      delete slot.dataset.item;
+      slot.setAttribute('aria-label', '道具栏：空');
+      glyph.textContent = '';
+      name.textContent = '空';
+      discard.classList.add('is-hidden');
+    }
+  }
+
+  function playDiscardFade(type) {
+    const slot = $('item-slot');
+    if (!slot || !ITEM_INFO[type]) return;
+    const info = ITEM_INFO[type];
+    const ghost = document.createElement('span');
+    ghost.className = 'item-ghost';
+    ghost.innerHTML = '<span class="item-glyph">' + info.glyph + '</span><span class="item-name">' + info.name + '</span>';
+    slot.appendChild(ghost);
+    const remove = () => { if (ghost.parentNode) ghost.parentNode.removeChild(ghost); };
+    ghost.addEventListener('animationend', remove);
+    setTimeout(remove, 520);
+  }
+
+  function showItemFlash(title, detail, duration) {
+    const el = $('item-flash');
+    if (!el) return;
+    $('item-flash-title').textContent = title || '';
+    $('item-flash-detail').textContent = detail || '';
+    el.classList.add('is-visible');
+    itemFlashUntil = time + (duration || 1.35);
+  }
+
+  function hideItemFlash() {
+    itemFlashUntil = 0;
+    const el = $('item-flash');
+    if (el) el.classList.remove('is-visible');
+  }
+
+  function hideCenterFeedback() {
+    hideItemFlash();
+    setRuinCountdown(false, 0);
+  }
+
+  function setRuinCountdown(show, remaining) {
+    const box = $('ruin-countdown');
+    const stageEl = $('center-stage');
+    if (!box || !stageEl) return;
+    if (ruinShown !== show) {
+      ruinShown = show;
+      box.classList.toggle('is-hidden', !show);
+      stageEl.classList.toggle('has-countdown', show);
+    }
+    if (!show) return;
+    const shown = Math.max(0, Math.ceil((remaining - 1e-6) * 10) / 10);
+    const text = shown.toFixed(1);
+    const timeEl = $('ruin-time');
+    if (timeEl.textContent !== text) timeEl.textContent = text;
+    box.classList.toggle('is-danger', remaining <= 0.9);
   }
 
   /* ---------------------------------------------------------------- */
@@ -260,11 +357,14 @@
     const live = state.status === 'playing';
     $('turn-chip').classList.toggle('is-danger', live && left <= 2);
     $('hearts-chip').classList.toggle('is-danger', live && state.hp <= 1);
+    updateItemHud(false);
   }
 
   function refreshTitleUI() {
     const clearedCount = levels.filter(lvl => progress.cleared[lvl.id]).length;
     $('progress-label').textContent = clearedCount + ' / ' + levels.length;
+    const countEl = $('title-level-count');
+    if (countEl) countEl.textContent = levels.length + ' LEVELS';
 
     const chips = $('level-chips');
     chips.innerHTML = '';
@@ -299,6 +399,7 @@
     pendingClearInfo = null;
     failDeadline = 0;
     bufferedDir = null;
+    hideCenterFeedback();
     setChrome(CHROME_OFF);
     showOverlay('title-screen');
     $('toast').classList.remove('is-visible');
@@ -316,7 +417,8 @@
 
     currentIndex = index;
     L = levels[index];
-    state = Engine.initialState(L);
+    const seed = ((Date.now() & 0xffffffff) ^ Math.floor(Math.random() * 0xffffffff)) >>> 0;
+    state = Engine.initialState(L, { seed });
     renderer.setTheme(progress.theme);
     renderer.resetForLevel(L, state);
 
@@ -324,12 +426,14 @@
     hintUntil = time + HINT_SECONDS;
 
     hideOverlays();
+    hideCenterFeedback();
+    slotShown = { key: '__reset__' };
     $('hint-text').textContent = L.hint || '';
     $('toast').classList.remove('is-visible');
     toastUntil = 0;
-    setChrome({ hud: true, hint: true, corners: true, pad: true });
-    updateHud();
     mode = 'playing';
+    setChrome({ hud: true, dock: true, hint: true, corners: true, pad: true });
+    updateHud();
 
     if (progress.lastLevel !== index) {
       progress.lastLevel = index;
@@ -347,6 +451,7 @@
     if (mode !== 'playing' || !state || state.status !== 'playing') return;
     mode = 'paused';
     bufferedDir = null;
+    hideCenterFeedback();
     setChrome(CHROME_OFF);
     showOverlay('pause-screen');
     updateSoundUI();
@@ -423,6 +528,7 @@
 
   function openClear() {
     pendingResult = null;
+    hideCenterFeedback();
     mode = 'clear';
     const idx = currentIndex;
     const info = pendingClearInfo || { prevBest: null, isNewBest: false, line: CLEAR_LINES[idx] || '' };
@@ -456,13 +562,19 @@
 
   function openFail() {
     pendingResult = null;
+    hideCenterFeedback();
     mode = 'fail';
-    const reason = state.failReason === 'turns' ? 'turns' : 'hp';
+    const reason = state.failReason || 'hp';
+    const titles = { turns: '回合耗尽', hp: '生命耗尽', enemy: '被敌人抓住', ruin: '废墟吞没了你' };
+    const details = {
+      turns: '你在 ' + L.limit + ' 回合内没有走到大门。空间即将重置，再试一次。',
+      hp: '最后一点生命耗尽了。陷阱或随机效果都可能致命，空间即将重置。',
+      enemy: '敌人碰到了你，接触即失败，与剩余生命无关。空间即将重置，再试一次。',
+      ruin: '你在废墟上停留超过 2.5 秒，全部生命瞬间失去。空间即将重置，再试一次。'
+    };
     $('fail-eyebrow').textContent = '关卡 ' + pad2(currentIndex + 1) + ' · ' + L.title;
-    $('fail-title').textContent = reason === 'turns' ? '回合耗尽' : '生命耗尽';
-    $('fail-detail').textContent = reason === 'turns'
-      ? '你在 ' + L.limit + ' 回合内没有走到大门。空间即将重置，再试一次。'
-      : '最后一点生命留在了陷阱上。空间即将重置，再试一次。';
+    $('fail-title').textContent = titles[reason] || titles.hp;
+    $('fail-detail').textContent = details[reason] || details.hp;
     $('fail-reset-label').textContent = '正在重置本关';
     $('fail-hp-note').textContent = pad2(state.turnsUsed) + '/' + pad2(L.limit) + ' 回合 · 生命恢复至 ' + state.maxHp;
     $('fail-bar').style.width = '0%';
@@ -486,6 +598,51 @@
     bufferedDir = dir;
   }
 
+  function attemptUse() {
+    if (mode !== 'playing' || !state || state.status !== 'playing') return;
+    // Item use shares the camera lock with movement so random teleports and
+    // portal transitions cannot overlap. Ruin time keeps running meanwhile.
+    if (renderer.cam.transition || renderer.anim.portal) return;
+    if (!state.item) return;
+    sfx.ensure();
+    executeUse();
+  }
+
+  function attemptDiscard() {
+    if (mode !== 'playing' || !state || state.status !== 'playing') return;
+    if (!state.item) return;
+    sfx.ensure();
+    executeDiscard();
+  }
+
+  function resolveOutcome(events) {
+    if (events.some(e => e.type === 'win')) {
+      sfx.win();
+      recordWin();
+      pendingResult = { type: 'clear', at: time + CLEAR_DELAY };
+    } else if (events.some(e => e.type === 'fail')) {
+      sfx.fail();
+      pendingResult = { type: 'fail', at: time + FAIL_DELAY };
+    }
+  }
+
+  function playActionSounds(events, opts) {
+    const hasPortal = events.some(e => e.type === 'portal');
+    if (opts && opts.step && !hasPortal) sfx.step();
+    events.forEach(ev => {
+      if (ev.type === 'portal' || ev.type === 'teleport') sfx.portal();
+      else if (ev.type === 'trap') sfx.trap();
+      else if (ev.type === 'fruit') sfx.fruit();
+      else if (ev.type === 'pickup') sfx.pickup();
+      else if (ev.type === 'reverse') sfx.reverse();
+      else if (ev.type === 'bomb') sfx.bomb();
+      else if (ev.type === 'portalCreated') sfx.portalCreate();
+      else if (ev.type === 'blind') sfx.blind();
+      else if (ev.type === 'hpLoss' || ev.type === 'ruinTimeout') sfx.trap();
+      else if (ev.type === 'enemyKilled') sfx.enemyKill();
+    });
+  }
+
   function executeMove(dir) {
     const prev = state;
     const res = Engine.applyMove(L, state, dir);
@@ -500,26 +657,70 @@
     state = res.state;
     renderer.onResult(prev, res, L);
     updateHud();
+    playActionSounds(res.events, { step: true });
+    resolveOutcome(res.events);
+  }
 
-    const portalEv = res.events.find(e => e.type === 'portal');
-    if (!portalEv) sfx.step();
+  function buildUseFlash(item, events) {
+    const info = ITEM_INFO[item] || { name: item };
+    const title = '使用了 · ' + info.name;
+    let detail = '';
+    if (item === 'reverse') {
+      detail = '四邻格：陷阱 ↔ 果实 · 普通 ↔ 废墟';
+    } else if (item === 'bomb') {
+      const ev = events.find(e => e.type === 'bomb');
+      const destroyed = ev ? ev.destroyed.length : 0;
+      detail = '四邻格化为废墟' + (destroyed ? '，销毁了 ' + destroyed + ' 个道具' : '');
+    } else if (item === 'random') {
+      const ev = events.find(e => e.type === 'random');
+      if (ev) {
+        if (ev.outcome === 'gate') detail = '传送到了最终大门旁';
+        else if (ev.outcome === 'portal') detail = '新的双向传送门 ' + ev.portal.glyph + ' 出现了' + (ev.replaced && ev.replaced.length ? '（覆盖了旧门）' : '');
+        else if (ev.outcome === 'blind') detail = '失明：接下来 3 次移动只能看见周围一小块';
+        else if (ev.outcome === 'hp') detail = ev.fallback ? '没有合适的位置，改为失去 ' + ev.amount + ' 点生命' : '失去了 ' + ev.amount + ' 点生命';
+      }
+    }
+    return { title, detail };
+  }
 
-    let won = false, failed = false;
-    res.events.forEach(ev => {
-      if (ev.type === 'portal') sfx.portal();
-      else if (ev.type === 'trap') sfx.trap();
-      else if (ev.type === 'fruit') sfx.fruit();
-      else if (ev.type === 'win') won = true;
-      else if (ev.type === 'fail') failed = true;
-    });
+  function executeUse() {
+    const prev = state;
+    const res = Engine.useItem(L, state);
+    if (!res.used) return;
+    state = res.state;
+    renderer.onItemResult(prev, res, L);
+    updateHud();
+    const item = prev.item;
+    const flash = buildUseFlash(item, res.events);
+    showItemFlash(flash.title, flash.detail, item === 'random' ? 2.0 : 1.35);
+    playActionSounds(res.events, { step: false });
+    resolveOutcome(res.events);
+  }
 
-    if (won) {
-      sfx.win();
-      recordWin();
-      pendingResult = { type: 'clear', at: time + CLEAR_DELAY };
-    } else if (failed) {
-      sfx.fail();
-      pendingResult = { type: 'fail', at: time + FAIL_DELAY };
+  function executeDiscard() {
+    const prev = state;
+    const res = Engine.discardItem(L, state);
+    if (!res.discarded) return;
+    const item = prev.item;
+    state = res.state;
+    playDiscardFade(item);
+    sfx.discard();
+    updateHud();
+  }
+
+  function advanceRealtime(dt) {
+    if (mode !== 'playing' || !state || state.status !== 'playing') return;
+    const prev = state;
+    const res = Engine.advanceTime(L, state, dt);
+    if (res.state === state) return;
+    state = res.state;
+    if (res.events.length) {
+      renderer.onTimeResult(prev, res, L);
+      if (res.events.some(e => e.type === 'fail' || e.type === 'enemyContact' || e.type === 'ruinTimeout')) {
+        updateHud();
+        playActionSounds(res.events, { step: false });
+        resolveOutcome(res.events);
+      }
     }
   }
 
@@ -558,6 +759,12 @@
     if (mode === 'playing') {
       if (isEsc) { e.preventDefault(); if (!e.repeat) pauseGame(); return; }
       if (lower === 'r') { e.preventDefault(); if (!e.repeat) restartCurrent(); return; }
+      if (key === ' ' || e.code === 'Space' || lower === 'spacebar') {
+        e.preventDefault(); if (!e.repeat) attemptUse(); return;
+      }
+      if (key === 'Shift') {
+        e.preventDefault(); if (!e.repeat) attemptDiscard(); return;
+      }
       const dir = KEY_DIRS[lower];
       if (dir) {
         e.preventDefault();
@@ -613,6 +820,8 @@
     on('btn-pause-theme', toggleTheme);
     on('btn-pause-title', backToTitle);
     on('btn-help-close', closeHelp);
+    on('item-slot', () => { attemptUse(); blurActive(); });
+    on('item-discard', () => { attemptDiscard(); blurActive(); });
 
     document.querySelectorAll('.pad-btn').forEach(btn => {
       const dir = btn.dataset.dir;
@@ -641,19 +850,31 @@
 
     if (mode === 'playing') {
       processBufferedMove();
+      advanceRealtime(dt);
       if (pendingResult && time >= pendingResult.at) {
         const p = pendingResult;
         pendingResult = null;
         if (p.type === 'clear') openClear();
         else openFail();
       }
-      if (mode === 'playing') syncHint();
+      if (mode === 'playing') {
+        syncHint();
+        if (state && state.status === 'playing' && L && Engine.playerOnRuin(L, state)) {
+          setRuinCountdown(true, Math.max(0, Engine.RUIN_SECONDS - state.ruinElapsed));
+        } else {
+          setRuinCountdown(false, 0);
+        }
+      }
     } else if (mode === 'fail') {
       const left = Math.max(0, failDeadline - time);
       const pct = clamp(1 - left / FAIL_RESET_SEC, 0, 1);
       $('fail-bar').style.width = (pct * 100).toFixed(1) + '%';
       if (left <= 0) startLevel(currentIndex);
+    } else if (ruinShown) {
+      setRuinCountdown(false, 0);
     }
+
+    if (itemFlashUntil > 0 && time > itemFlashUntil) hideItemFlash();
 
     if (toastUntil > 0 && time > toastUntil) {
       toastUntil = 0;
